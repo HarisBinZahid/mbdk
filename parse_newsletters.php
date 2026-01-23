@@ -6,9 +6,8 @@
 
 $username = 'feed2@mediax.dk';
 $password = 'u9zk!jBRN7HBKrk';
+$mailbox = '{imap.simply.com:993/imap/ssl}INBOX';
 
-// Example IMAP mailbox (replace with actual server)
-$mailbox = '{imap.example.com:993/imap/ssl}INBOX';
 
 // Identify current and future newsletters
 $newsletterRules = [
@@ -64,13 +63,19 @@ function extractArticles(string $html): array
         $imgNode = $xpath->query('.//img', $link)->item(0);
         if ($imgNode) {
             $image = $imgNode->getAttribute('src');
+
+            // Ignore embedded email images (cid:)
+            if (stripos($image, 'cid:') === 0) {
+                $image = null;
+            }
         }
 
+
         $articles[] = [
-            'headline' => $headline,
-            'category' => null,
-            'image'    => $image,
-            'date'     => null
+            'headline'      => $headline,
+            'category'      => null,
+            'image_url'     => $image,
+            'published_at'  => null
         ];
     }
 
@@ -80,10 +85,46 @@ function extractArticles(string $html): array
 $inbox = imap_open($mailbox, $username, $password, OP_READONLY);
 $emails = imap_search($inbox, 'ALL');
 
+if (!$inbox) {
+    throw new RuntimeException('IMAP connection failed: ' . imap_last_error());
+}
 
-$emails = [
-    // Placeholder structure – real emails would come from IMAP
-];
+if (!$emails) {
+    $emails = [];
+}
+
+$realEmails = [];
+
+foreach ($emails as $msgNo) {
+    $overview = imap_fetch_overview($inbox, (string)$msgNo, 0);
+    $ov = $overview && isset($overview[0]) ? $overview[0] : null;
+
+    $subject = $ov && isset($ov->subject) ? imap_utf8((string)$ov->subject) : '';
+    $from    = $ov && isset($ov->from) ? imap_utf8((string)$ov->from) : '';
+    $date    = $ov && isset($ov->date) ? (string)$ov->date : '';
+
+    // Prefer HTML part (1.2 is common), fallback to 1
+    $html = imap_fetchbody($inbox, $msgNo, '1.2', FT_PEEK);
+    if (!is_string($html) || trim($html) === '') {
+        $html = imap_fetchbody($inbox, $msgNo, '1', FT_PEEK);
+    }
+    if (!is_string($html)) {
+        $html = '';
+    }
+
+    // Basic decoding (covers most newsletters)
+    $html = quoted_printable_decode($html);
+
+    $realEmails[] = [
+        'subject' => $subject,
+        'from'    => $from,
+        'date'    => $date,
+        'html'    => $html,
+    ];
+}
+
+$emails = $realEmails;
+
 
 $allArticles = [];
 
@@ -103,3 +144,5 @@ foreach ($emails as $email) {
 }
 
 print_r($allArticles);
+
+imap_close($inbox);

@@ -5,19 +5,14 @@ This task shows how newsletters from specific senders can be detected and proces
 out useful article information. The idea is to keep the solution simple, clear, and flexible,
 so it can handle similar newsletters in the future without being tied to one fixed layout.
 
+The script connects to the mailbox via IMAP (read-only) and extracts articles from the two newsletters.
+
 Article data extracted
 For each article, the script tries to extract:
 - Headline or main text
 - Category, if it exists
 - Image URL, if it exists
 - Date, if it exists
-
-Assumptions
-- Login details for the mailbox were provided, but the mail server address was not.
-- The code shows how the inbox would be accessed using IMAP in read-only mode.
-- No emails are changed, marked, or deleted.
-- Newsletter HTML can differ between senders, so the parsing logic is written to handle
-  common newsletter patterns rather than relying on one exact structure.
 
 Restrictions followed
 - Only plain PHP is used.
