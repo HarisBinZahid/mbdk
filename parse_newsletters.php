@@ -46,7 +46,7 @@ function detectNewsletter(array $email, array $rules): ?string
     return null;
 }
 
-function extractArticles(string $html): array
+function extractArticles(string $html, ?string $emailDate): array
 {
     $xpath = loadDom($html);
     $articles = [];
@@ -57,6 +57,23 @@ function extractArticles(string $html): array
         $headline = trim($link->textContent);
         if ($headline === '' || strlen($headline) < 10) {
             continue;
+        }
+
+        $category = null;
+
+        // Try to find a nearby label (span/strong) close to the link
+        $labelNode = $xpath->query(
+            './/preceding::strong[1] | .//preceding::span[1]',
+            $link
+        )->item(0);
+
+        if ($labelNode) {
+            $text = trim($labelNode->textContent);
+
+            // Keep it short and reasonable
+            if ($text !== '' && strlen($text) <= 30) {
+                $category = $text;
+            }
         }
 
         $image = null;
@@ -70,12 +87,20 @@ function extractArticles(string $html): array
             }
         }
 
+        $publishedAt = null;
+
+        if ($emailDate) {
+            $ts = strtotime($emailDate);
+            if ($ts !== false) {
+                $publishedAt = date('Y-m-d H:i:s', $ts);
+            }
+        }
 
         $articles[] = [
             'headline'      => $headline,
-            'category'      => null,
+            'category'      => $category,
             'image_url'     => $image,
-            'published_at'  => null
+            'published_at'  => $publishedAt
         ];
     }
 
@@ -135,7 +160,7 @@ foreach ($emails as $email) {
         continue;
     }
 
-    $articles = extractArticles($email['html']);
+    $articles = extractArticles($email['html'], $email['date']);
 
     foreach ($articles as $article) {
         $article['source'] = $source;
@@ -143,6 +168,6 @@ foreach ($emails as $email) {
     }
 }
 
-print_r($allArticles);
+echo json_encode($allArticles, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 
 imap_close($inbox);
