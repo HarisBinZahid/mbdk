@@ -52,11 +52,30 @@ function extractArticles(string $html, ?string $emailDate): array
     $articles = [];
 
     // In newsletters, articles are usually links with nearby text/images
-    foreach ($xpath->query('//a[@href]') as $link) {
+    foreach ($xpath->query('//table//a[@href]') as $link) {
 
         $headline = trim($link->textContent);
-        if ($headline === '' || strlen($headline) < 10) {
+        // Ignore short or utility links
+        if ($headline === '' || mb_strlen($headline) < 15) {
             continue;
+        }
+
+        // Ignore known non-article sections
+        $ignorePhrases = [
+            'job',
+            'ledige stillinger',
+            'stillinger',
+            'karriere',
+            'se nyhedsbrev',
+            'view in browser',
+            'unsubscribe',
+            'afmeld'
+        ];
+
+        foreach ($ignorePhrases as $phrase) {
+            if (stripos($headline, $phrase) !== false) {
+                continue 2;
+            }
         }
 
         $category = null;
@@ -78,14 +97,21 @@ function extractArticles(string $html, ?string $emailDate): array
 
         $image = null;
         $imgNode = $xpath->query('.//img', $link)->item(0);
-        if ($imgNode) {
-            $image = $imgNode->getAttribute('src');
 
-            // Ignore embedded email images (cid:)
-            if (stripos($image, 'cid:') === 0) {
-                $image = null;
+        if ($imgNode) {
+            $src = trim($imgNode->getAttribute('src'));
+
+            if ($src !== '') {
+                // Embedded email image
+                if (stripos($src, 'cid:') === 0) {
+                    $image = 'embedded:' . substr($src, 4);
+                } else {
+                    // Public image URL
+                    $image = $src;
+                }
             }
         }
+
 
         $publishedAt = null;
 
